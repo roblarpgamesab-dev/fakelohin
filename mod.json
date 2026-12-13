@@ -1,12 +1,12 @@
 {
-    "geode": "6.0.0",
+    "geode": "6.1.0",
     "gd": {
         "win": "2.2091",
         "android": "2.2091",
         "mac": "2.2091",
         "ios": "2.2091"
     },
-    "id": "yourname.fake-login",
+    "id": "maliksboy.fake-login",
     "name": "Fake Login (RopTop Edition)",
     "version": "v1.0.0-beta.roptop",
     "developer": "YourName & RopTop (trust)",
