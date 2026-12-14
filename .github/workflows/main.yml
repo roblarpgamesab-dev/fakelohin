@@ -82,7 +82,8 @@ jobs:
           generate_release_notes: true
           body: |
             ### Beta Pre-Release Build
-            This is a beta test build for **Geode v6.0.0** and **Geometry Dash 2.2091**.
+            This is a beta test build for **Geode v6.1.0** and **Geometry Dash 2.2091**.
+            Fake names and Moderator badges are local display effects only; no account permissions are changed.
             
             #### How to Install
             1. Download the `.geode` file below.
