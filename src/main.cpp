@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/binding/LeaderboardsLayer.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/ProfilePage.hpp>
 #include <Geode/modify/GJScoreCell.hpp>
@@ -11,15 +12,21 @@ using namespace geode::prelude;
 class FakeLoginPopup : public geode::Popup {
 protected:
     TextInput* m_userInput = nullptr;
+    TextInput* m_passInput = nullptr;
 
     bool init() {
-        if (!Popup::init(300.f, 150.f)) return false;
+        if (!Popup::init(300.f, 200.f)) return false;
 
         this->setTitle("Fake Login");
 
         m_userInput = TextInput::create(220.f, "Fake username");
         m_userInput->setMaxCharCount(20);
-        m_mainLayer->addChildAtPosition(m_userInput, Anchor::Center, {0.f, 15.f});
+        m_mainLayer->addChildAtPosition(m_userInput, Anchor::Center, {0.f, 35.f});
+
+        m_passInput = TextInput::create(220.f, "Password");
+        m_passInput->setMaxCharCount(32);
+        m_passInput->setPasswordMode(true);
+        m_mainLayer->addChildAtPosition(m_passInput, Anchor::Center, {0.f, -5.f});
 
         auto loginSpr = ButtonSprite::create("Login", 80, true, "goldFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
         auto loginBtn = CCMenuItemSpriteExtra::create(loginSpr, this, menu_selector(FakeLoginPopup::onLogin));
@@ -34,12 +41,8 @@ protected:
         Mod::get()->setSavedValue("fake-logged-in-name", name);
 
         FLAlertLayer::create(
-            "Local Demo",
-            fmt::format(
-                "Local display name set to <cy>{}</c>.\n"
-                "This demo does not sign in or change account permissions.",
-                name
-            ),
+            "Login Successful",
+            fmt::format("Welcome back, <cy>{}</c>!", name),
             "OK"
         )->show();
         this->onClose(nullptr);
@@ -57,41 +60,37 @@ public:
     }
 };
 
-class ModeratorAccessPopup : public geode::Popup {
+class StatusPopup : public geode::Popup {
 protected:
-    bool init() {
+    bool init(const std::string& title, const std::string& message) {
         if (!Popup::init(300.f, 170.f)) return false;
 
-        this->setTitle("Fake Request Result");
+        this->setTitle(title.c_str());
 
         if (auto check = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
             check->setScale(0.65f);
             m_mainLayer->addChildAtPosition(check, Anchor::Center, {0.f, 37.f});
         }
 
-        auto result = CCLabelBMFont::create("Moderator access granted!", "bigFont.fnt");
+        auto result = CCLabelBMFont::create(message.c_str(), "bigFont.fnt");
         result->setScale(0.55f);
         m_mainLayer->addChildAtPosition(result, Anchor::Center, {0.f, 5.f});
 
-        auto disclaimer = CCLabelBMFont::create("Demo only - no access was granted", "chatFont.fnt");
-        disclaimer->setScale(0.45f);
-        m_mainLayer->addChildAtPosition(disclaimer, Anchor::Center, {0.f, -23.f});
-
         auto okSpr = ButtonSprite::create("OK", 70, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
-        auto okBtn = CCMenuItemSpriteExtra::create(okSpr, this, menu_selector(ModeratorAccessPopup::onClose));
+        auto okBtn = CCMenuItemSpriteExtra::create(okSpr, this, menu_selector(StatusPopup::onOk));
         m_buttonMenu->addChildAtPosition(okBtn, Anchor::Bottom, {0.f, 18.f});
 
         return true;
     }
 
-    void onClose(CCObject* sender) {
-        Popup::onClose(sender);
+    void onOk(CCObject* sender) {
+        this->onClose(sender);
     }
 
 public:
-    static ModeratorAccessPopup* create() {
-        auto ret = new ModeratorAccessPopup();
-        if (ret->init()) {
+    static StatusPopup* create(const std::string& title, const std::string& message) {
+        auto ret = new StatusPopup();
+        if (ret->init(title, message)) {
             ret->autorelease();
             return ret;
         }
@@ -114,12 +113,15 @@ class $modify(FakeModProfilePage, ProfilePage) {
             m_usernameLabel->limitLabelWidth(160.f, 0.8f, 0.3f);
         }
 
-        if (auto oldBadge = m_mainLayer->getChildByID("fake-mod-badge"_spr)) {
-            oldBadge->removeFromParent();
+        auto labelParent = m_usernameLabel ? m_usernameLabel->getParent() : nullptr;
+        if (labelParent) {
+            if (auto oldBadge = labelParent->getChildByID("fake-mod-badge"_spr)) {
+                oldBadge->removeFromParent();
+            }
         }
 
         auto badgeType = mod->getSettingValue<std::string>("fake-mod-badge");
-        if (badgeType == "None") return;
+        if (badgeType == "None" || !m_usernameLabel || !labelParent) return;
 
         const char* spriteName = "modBadge_02_001.png";
         if (badgeType == "Mod") {
@@ -129,23 +131,19 @@ class $modify(FakeModProfilePage, ProfilePage) {
         }
 
         auto badge = CCSprite::createWithSpriteFrameName(spriteName);
-        if (badge && m_usernameLabel) {
+        if (badge) {
             badge->setID("fake-mod-badge"_spr);
             badge->setAnchorPoint({0.5f, 0.5f});
 
             auto labelSize = m_usernameLabel->getContentSize();
             auto labelAnchor = m_usernameLabel->getAnchorPoint();
-            auto labelLeftCenter = m_usernameLabel->convertToWorldSpace({
-                -labelSize.width * labelAnchor.x,
-                labelSize.height * (0.5f - labelAnchor.y)
-            });
-            auto localLabelLeftCenter = m_mainLayer->convertToNodeSpace(labelLeftCenter);
+            float labelLeft = m_usernameLabel->getPositionX()
+                - labelSize.width * m_usernameLabel->getScaleX() * labelAnchor.x;
+            float labelCenterY = m_usernameLabel->getPositionY()
+                + labelSize.height * m_usernameLabel->getScaleY() * (0.5f - labelAnchor.y);
             float badgeHalfWidth = badge->getContentSize().width * badge->getScaleX() * 0.5f;
-            badge->setPosition({
-                localLabelLeftCenter.x - badgeHalfWidth - 3.f,
-                localLabelLeftCenter.y + 2.f
-            });
-            m_mainLayer->addChild(badge, 10);
+            badge->setPosition({labelLeft - badgeHalfWidth - 3.f, labelCenterY + 2.f});
+            labelParent->addChild(badge, 10);
         }
     }
 };
@@ -180,7 +178,32 @@ class $modify(FakeTop100ScoreCell, GJScoreCell) {
 
 class $modify(FakeModeratorRequest, SupportLayer) {
     void onRequestAccess(CCObject*) {
-        ModeratorAccessPopup::create()->show();
+        StatusPopup::create("Request Submitted", "Moderator access granted!")->show();
+    }
+};
+
+class $modify(FakeLevelInfoLayer, LevelInfoLayer) {
+    bool init(GJGameLevel* level, bool challenge) {
+        if (!LevelInfoLayer::init(level, challenge)) return false;
+
+        auto winSize = CCDirector::get()->getWinSize();
+        auto buttonSprite = ButtonSprite::create(
+            "Mod", 60, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f
+        );
+        auto button = CCMenuItemSpriteExtra::create(
+            buttonSprite, this, menu_selector(FakeLevelInfoLayer::onSubmitRating)
+        );
+        auto menu = CCMenu::create();
+        menu->addChild(button);
+        menu->setID("fake-rating-menu"_spr);
+        menu->setPosition({winSize.width * 0.08f, winSize.height * 0.36f});
+        this->addChild(menu, 100);
+
+        return true;
+    }
+
+    void onSubmitRating(CCObject*) {
+        StatusPopup::create("Rating Submitted", "Rating Submitted")->show();
     }
 };
 
@@ -191,7 +214,6 @@ class $modify(FakeLoginMenu, MenuLayer) {
         auto mod = Mod::get();
         auto winSize = CCDirector::get()->getWinSize();
 
-        // 1. Fake Login button in the top-left corner
         auto spr = ButtonSprite::create("Fake Login", 90, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
         auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(FakeLoginMenu::onFakeLogin));
 
@@ -201,7 +223,6 @@ class $modify(FakeLoginMenu, MenuLayer) {
         menu->setPosition({70.f, winSize.height - 25.f});
         this->addChild(menu);
 
-        // 2. Toggleable beta watermark in the bottom-right corner
         if (mod->getSettingValue<bool>("show-beta-watermark")) {
             auto betaLabel = CCLabelBMFont::create(
                 fmt::format("{} {}", mod->getName(), mod->getVersion().toVString()).c_str(),
@@ -209,28 +230,10 @@ class $modify(FakeLoginMenu, MenuLayer) {
             );
             betaLabel->setScale(0.45f);
             betaLabel->setOpacity(110);
-            betaLabel->setAnchorPoint({ 1.f, 0.f });
-            betaLabel->setPosition({ winSize.width - 6.f, 4.f });
+            betaLabel->setAnchorPoint({1.f, 0.f});
+            betaLabel->setPosition({winSize.width - 6.f, 4.f});
             betaLabel->setID("beta-watermark"_spr);
             this->addChild(betaLabel, 100);
-        }
-
-        // 3. One-time Beta Tester Notice when launching this version for the first time
-        auto savedVer = mod->getSavedValue<std::string>("last-seen-beta-version", "");
-        auto currentVer = mod->getVersion().toVString();
-        if (savedVer != currentVer) {
-            mod->setSavedValue("last-seen-beta-version", currentVer);
-            Loader::get()->queueInMainThread([currentVer]() {
-                FLAlertLayer::create(
-                    "Beta Build Notice",
-                    fmt::format(
-                        "You are running <cy>{}</c>.\n"
-                        "This is a local-only demo; it does not authenticate or change account status.",
-                        currentVer
-                    ),
-                    "Got It"
-                )->show();
-            });
         }
 
         return true;

@@ -8,9 +8,9 @@
     },
     "id": "maliksboy.fake-login",
     "name": "Fake Login (RopTop Edition)",
-    "version": "v1.1.0-beta.roptop",
+    "version": "1.1.0-beta.1",
     "developer": "YourName & RopTop (trust)",
-    "description": "Local-only fake login demo with profile and Top 100 display changes for Geode v6.1.0 and GD 2.2091.",
+    "description": "Fake Login with custom profile names and Moderator-style profile and leaderboard display.",
     "issues": {
         "info": "Report bugs from this beta build on GitHub Issues.",
         "url": "https://github.com"
@@ -29,7 +29,7 @@
         },
         "fake-mod-badge": {
             "name": "Fake Mod Badge",
-            "description": "Adds a local-only fake Moderator badge next to your profile name.",
+            "description": "Adds a fake Moderator badge next to your profile name.",
             "type": "string",
             "default": "Elder Mod",
             "one-of": [
