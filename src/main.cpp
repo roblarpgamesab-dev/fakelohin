@@ -7,6 +7,8 @@
 #include <Geode/modify/GJScoreCell.hpp>
 #include <Geode/modify/SupportLayer.hpp>
 
+#include <array>
+
 using namespace geode::prelude;
 
 class FakeLoginPopup : public geode::Popup {
@@ -65,6 +67,9 @@ protected:
     bool init(const std::string& title, const std::string& message) {
         if (!Popup::init(300.f, 170.f)) return false;
 
+        auto background = CCLayerColor::create({35, 112, 196, 255}, 280.f, 145.f);
+        m_mainLayer->addChildAtPosition(background, Anchor::Center, {0.f, 0.f}, -1);
+
         this->setTitle(title.c_str());
 
         if (auto check = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")) {
@@ -91,6 +96,91 @@ public:
     static StatusPopup* create(const std::string& title, const std::string& message) {
         auto ret = new StatusPopup();
         if (ret->init(title, message)) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
+class RatingPopup : public geode::Popup {
+protected:
+    static constexpr std::array<const char*, 5> DIFFICULTIES = {
+        "Easy Demon", "Medium Demon", "Hard Demon", "Insane Demon", "Extreme Demon"
+    };
+
+    std::array<CCMenuItemSpriteExtra*, DIFFICULTIES.size()> m_difficultyButtons{};
+    size_t m_selectedDifficulty = 0;
+
+    bool init() {
+        if (!Popup::init(340.f, 260.f)) return false;
+
+        this->setTitle("Rate Demon");
+
+        auto heading = CCLabelBMFont::create("Select a difficulty", "bigFont.fnt");
+        heading->setScale(0.55f);
+        m_mainLayer->addChildAtPosition(heading, Anchor::Center, {0.f, 62.f});
+
+        for (size_t i = 0; i < DIFFICULTIES.size(); ++i) {
+            auto sprite = ButtonSprite::create(
+                DIFFICULTIES[i], 100, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.55f
+            );
+            auto button = CCMenuItemSpriteExtra::create(
+                sprite, this, menu_selector(RatingPopup::onSelectDifficulty)
+            );
+            button->setTag(static_cast<int>(i));
+            button->setScale(i == m_selectedDifficulty ? 1.08f : 1.f);
+            m_difficultyButtons[i] = button;
+
+            float x = i < 3 ? (static_cast<float>(i) - 1.f) * 105.f
+                            : (i == 3 ? -52.5f : 52.5f);
+            float y = i < 3 ? 18.f : -34.f;
+            m_buttonMenu->addChildAtPosition(button, Anchor::Center, {x, y});
+        }
+
+        auto cancelSprite = ButtonSprite::create(
+            "Cancel", 85, true, "bigFont.fnt", "GJ_button_04.png", 30.f, 0.6f
+        );
+        auto cancelButton = CCMenuItemSpriteExtra::create(
+            cancelSprite, this, menu_selector(RatingPopup::onCancel)
+        );
+        m_buttonMenu->addChildAtPosition(cancelButton, Anchor::BottomLeft, {58.f, 16.f});
+
+        auto submitSprite = ButtonSprite::create(
+            "Submit", 85, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f
+        );
+        auto submitButton = CCMenuItemSpriteExtra::create(
+            submitSprite, this, menu_selector(RatingPopup::onSubmit)
+        );
+        m_buttonMenu->addChildAtPosition(submitButton, Anchor::BottomRight, {-58.f, 16.f});
+
+        return true;
+    }
+
+    void onSelectDifficulty(CCObject* sender) {
+        m_selectedDifficulty = static_cast<size_t>(sender->getTag());
+        for (size_t i = 0; i < m_difficultyButtons.size(); ++i) {
+            m_difficultyButtons[i]->setScale(i == m_selectedDifficulty ? 1.08f : 1.f);
+        }
+    }
+
+    void onCancel(CCObject* sender) {
+        this->onClose(sender);
+    }
+
+    void onSubmit(CCObject*) {
+        StatusPopup::create(
+            "Rating Submitted",
+            fmt::format("{} selected", DIFFICULTIES[m_selectedDifficulty])
+        )->show();
+        this->onClose(nullptr);
+    }
+
+public:
+    static RatingPopup* create() {
+        auto ret = new RatingPopup();
+        if (ret->init()) {
             ret->autorelease();
             return ret;
         }
@@ -191,7 +281,7 @@ class $modify(FakeLevelInfoLayer, LevelInfoLayer) {
             "Mod", 60, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f
         );
         auto button = CCMenuItemSpriteExtra::create(
-            buttonSprite, this, menu_selector(FakeLevelInfoLayer::onSubmitRating)
+            buttonSprite, this, menu_selector(FakeLevelInfoLayer::onOpenRating)
         );
         auto menu = CCMenu::create();
         menu->addChild(button);
@@ -202,8 +292,8 @@ class $modify(FakeLevelInfoLayer, LevelInfoLayer) {
         return true;
     }
 
-    void onSubmitRating(CCObject*) {
-        StatusPopup::create("Rating Submitted", "Rating Submitted")->show();
+    void onOpenRating(CCObject*) {
+        RatingPopup::create()->show();
     }
 };
 
