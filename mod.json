@@ -8,9 +8,9 @@
     },
     "id": "maliksboy.fake-login",
     "name": "Fake Login (RopTop Edition)",
-    "version": "1.1.0-beta.2",
+    "version": "1.1.0-beta.3",
     "developer": "YourName & RopTop (trust)",
-    "description": "Fake Login with custom profile names and Moderator-style profile and leaderboard display.",
+    "description": "A local-only fictional account and interface demo. It does not sign in, grant moderator access, or submit level ratings.",
     "issues": {
         "info": "Report bugs from this beta build on GitHub Issues.",
         "url": "https://github.com"
@@ -37,6 +37,19 @@
                 "Mod",
                 "Elder Mod",
                 "Leaderboard Mod"
+            ]
+        },
+        "theme-preset": {
+            "name": "Interface Theme",
+            "description": "Choose the persistent color theme for Fake Login demo popups.",
+            "type": "string",
+            "default": "Classic",
+            "one-of": [
+                "Dark",
+                "Light",
+                "Classic",
+                "Neon",
+                "Minimal"
             ]
         }
     }

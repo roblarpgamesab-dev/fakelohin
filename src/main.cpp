@@ -8,29 +8,41 @@
 #include <Geode/modify/SupportLayer.hpp>
 
 #include <array>
+#include <chrono>
+#include <ctime>
+
+#include "LocalData.hpp"
 
 using namespace geode::prelude;
+
+namespace {
+    const auto SESSION_START = std::chrono::steady_clock::now();
+}
 
 class FakeLoginPopup : public geode::Popup {
 protected:
     TextInput* m_userInput = nullptr;
-    TextInput* m_passInput = nullptr;
 
     bool init() {
         if (!Popup::init(300.f, 200.f)) return false;
 
-        this->setTitle("Fake Login");
+        this->setTitle("Local Profiles");
 
-        m_userInput = TextInput::create(220.f, "Fake username");
+        m_userInput = TextInput::create(220.f, "New or existing profile name");
         m_userInput->setMaxCharCount(20);
         m_mainLayer->addChildAtPosition(m_userInput, Anchor::Center, {0.f, 35.f});
 
-        m_passInput = TextInput::create(220.f, "Password");
-        m_passInput->setMaxCharCount(32);
-        m_passInput->setPasswordMode(true);
-        m_mainLayer->addChildAtPosition(m_passInput, Anchor::Center, {0.f, -5.f});
+        auto activeName = fakelogin::activeAccountName();
+        auto savedAccounts = fakelogin::accountNames();
+        auto profileSummary = CCLabelBMFont::create(
+            fmt::format("Active: {}\nSaved local profiles: {}", activeName.empty() ? "None" : activeName,
+                savedAccounts.size()).c_str(),
+            "chatFont.fnt"
+        );
+        profileSummary->setScale(0.55f);
+        m_mainLayer->addChildAtPosition(profileSummary, Anchor::Center, {0.f, -15.f});
 
-        auto loginSpr = ButtonSprite::create("Login", 80, true, "goldFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
+        auto loginSpr = ButtonSprite::create("Create / Switch", 120, true, "goldFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
         auto loginBtn = CCMenuItemSpriteExtra::create(loginSpr, this, menu_selector(FakeLoginPopup::onLogin));
         m_buttonMenu->addChildAtPosition(loginBtn, Anchor::Bottom, {0.f, 25.f});
 
@@ -38,13 +50,19 @@ protected:
     }
 
     void onLogin(CCObject*) {
-        std::string name = m_userInput->getString();
-        if (name.empty()) name = "Nobody";
-        Mod::get()->setSavedValue("fake-logged-in-name", name);
+        if (!fakelogin::createOrSwitchAccount(m_userInput->getString())) {
+            FLAlertLayer::create(
+                "Invalid Profile Name",
+                "Enter a name using letters, numbers, spaces, hyphens, or underscores.",
+                "OK"
+            )->show();
+            return;
+        }
 
         FLAlertLayer::create(
-            "Login Successful",
-            fmt::format("Welcome back, <cy>{}</c>!", name),
+            "Local Demo Profile",
+            fmt::format("<cy>{}</c> selected. This profile is stored locally and does not sign in to a real account.",
+                fakelogin::activeAccountName()),
             "OK"
         )->show();
         this->onClose(nullptr);
@@ -67,7 +85,10 @@ protected:
     bool init(const std::string& title, const std::string& message) {
         if (!Popup::init(300.f, 170.f)) return false;
 
-        auto background = CCLayerColor::create({35, 112, 196, 255}, 280.f, 145.f);
+        auto color = fakelogin::themeBackground();
+        auto background = CCLayerColor::create(
+            {color[0], color[1], color[2], color[3]}, 280.f, 145.f
+        );
         m_mainLayer->addChildAtPosition(background, Anchor::Center, {0.f, 0.f}, -1);
 
         this->setTitle(title.c_str());
@@ -79,6 +100,8 @@ protected:
 
         auto result = CCLabelBMFont::create(message.c_str(), "bigFont.fnt");
         result->setScale(0.55f);
+        auto textColor = fakelogin::themeText();
+        result->setColor({textColor[0], textColor[1], textColor[2]});
         m_mainLayer->addChildAtPosition(result, Anchor::Center, {0.f, 5.f});
 
         auto okSpr = ButtonSprite::create("OK", 70, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f);
@@ -104,6 +127,90 @@ public:
     }
 };
 
+class DashboardPopup : public geode::Popup {
+protected:
+    CCLabelBMFont* m_dashboardLabel = nullptr;
+
+    bool init() {
+        if (!Popup::init(360.f, 310.f)) return false;
+
+        this->setTitle("Real-Time Dashboard");
+        auto color = fakelogin::themeBackground();
+        auto background = CCLayerColor::create(
+            {color[0], color[1], color[2], color[3]}, 340.f, 285.f
+        );
+        m_mainLayer->addChildAtPosition(background, Anchor::Center, {0.f, 0.f}, -1);
+
+        m_dashboardLabel = CCLabelBMFont::create("", "chatFont.fnt");
+        m_dashboardLabel->setScale(0.62f);
+        auto textColor = fakelogin::themeText();
+        m_dashboardLabel->setColor({textColor[0], textColor[1], textColor[2]});
+        m_mainLayer->addChildAtPosition(m_dashboardLabel, Anchor::Center, {0.f, 0.f});
+
+        this->updateDashboard(0.f);
+        this->schedule(schedule_selector(DashboardPopup::updateDashboard), 1.f);
+        return true;
+    }
+
+    void updateDashboard(float) {
+        auto now = std::time(nullptr);
+        std::tm localTime{};
+#if defined(_WIN32)
+        localtime_s(&localTime, &now);
+#else
+        localtime_r(&now, &localTime);
+#endif
+
+        char date[32]{};
+        char time[32]{};
+        char timeZone[32]{};
+        std::strftime(date, sizeof(date), "%Y-%m-%d", &localTime);
+        std::strftime(time, sizeof(time), "%H:%M:%S", &localTime);
+        std::strftime(timeZone, sizeof(timeZone), "%Z", &localTime);
+
+        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - SESSION_START
+        ).count();
+        auto hours = elapsed / 3600;
+        auto minutes = (elapsed / 60) % 60;
+        auto seconds = elapsed % 60;
+        auto accounts = fakelogin::accountNames();
+        auto activeName = fakelogin::activeAccountName();
+
+        m_dashboardLabel->setString(fmt::format(
+            "ACTUAL LOCAL DATA\n"
+            "Date: {}\n"
+            "Time: {} ({})\n"
+            "Session: {:02}:{:02}:{:02}\n"
+            "Geometry Dash: {}\n"
+            "Geode: {}\n"
+            "Mod: {}\n"
+            "Local profiles: {}\n"
+            "Active profile: {}\n\n"
+            "FICTIONAL DEMO DATA ONLY\n"
+            "Demo online users: 12,842\n"
+            "Demo status: Moderator-style",
+            date, time, timeZone[0] ? timeZone : "local timezone",
+            hours, minutes, seconds,
+            Loader::get()->getGameVersion(),
+            Loader::get()->getVersion().toVString(),
+            Mod::get()->getVersion().toVString(),
+            accounts.size(), activeName.empty() ? "None" : activeName
+        ).c_str());
+    }
+
+public:
+    static DashboardPopup* create() {
+        auto ret = new DashboardPopup();
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
 class RatingPopup : public geode::Popup {
 protected:
     static constexpr std::array<const char*, 5> DIFFICULTIES = {
@@ -117,9 +224,16 @@ protected:
         if (!Popup::init(340.f, 260.f)) return false;
 
         this->setTitle("Rate Demon");
+        auto color = fakelogin::themeBackground();
+        auto background = CCLayerColor::create(
+            {color[0], color[1], color[2], color[3]}, 320.f, 235.f
+        );
+        m_mainLayer->addChildAtPosition(background, Anchor::Center, {0.f, 0.f}, -1);
 
         auto heading = CCLabelBMFont::create("Select a difficulty", "bigFont.fnt");
         heading->setScale(0.55f);
+        auto textColor = fakelogin::themeText();
+        heading->setColor({textColor[0], textColor[1], textColor[2]});
         m_mainLayer->addChildAtPosition(heading, Anchor::Center, {0.f, 62.f});
 
         for (size_t i = 0; i < DIFFICULTIES.size(); ++i) {
@@ -159,7 +273,9 @@ protected:
     }
 
     void onSelectDifficulty(CCObject* sender) {
-        m_selectedDifficulty = static_cast<size_t>(sender->getTag());
+        auto selected = sender->getTag();
+        if (selected < 0 || static_cast<size_t>(selected) >= m_difficultyButtons.size()) return;
+        m_selectedDifficulty = static_cast<size_t>(selected);
         for (size_t i = 0; i < m_difficultyButtons.size(); ++i) {
             m_difficultyButtons[i]->setScale(i == m_selectedDifficulty ? 1.08f : 1.f);
         }
@@ -171,8 +287,8 @@ protected:
 
     void onSubmit(CCObject*) {
         StatusPopup::create(
-            "Rating Submitted",
-            fmt::format("{} selected", DIFFICULTIES[m_selectedDifficulty])
+            "Rating Saved (Demo)",
+            fmt::format("{} selected locally.\nNothing was sent.", DIFFICULTIES[m_selectedDifficulty])
         )->show();
         this->onClose(nullptr);
     }
@@ -197,7 +313,7 @@ class $modify(FakeModProfilePage, ProfilePage) {
         if (!m_ownProfile) return;
 
         auto mod = Mod::get();
-        auto fakeName = mod->getSavedValue<std::string>("fake-logged-in-name", "");
+        auto fakeName = fakelogin::activeAccountName();
         if (!fakeName.empty() && m_usernameLabel) {
             m_usernameLabel->setString(fakeName.c_str());
             m_usernameLabel->limitLabelWidth(160.f, 0.8f, 0.3f);
@@ -242,7 +358,7 @@ class $modify(FakeTop100ScoreCell, GJScoreCell) {
     void loadFromScore(GJUserScore* score) {
         auto mod = Mod::get();
         auto account = GJAccountManager::get();
-        auto fakeName = mod->getSavedValue<std::string>("fake-logged-in-name", "");
+        auto fakeName = fakelogin::activeAccountName();
 
         bool isTop100 = false;
         for (auto node = getParent(); node; node = node->getParent()) {
@@ -268,7 +384,10 @@ class $modify(FakeTop100ScoreCell, GJScoreCell) {
 
 class $modify(FakeModeratorRequest, SupportLayer) {
     void onRequestAccess(CCObject*) {
-        StatusPopup::create("Request Submitted", "Moderator access granted!")->show();
+        StatusPopup::create(
+            "Fictional Demo",
+            "Moderator-style preview only. No access was granted."
+        )->show();
     }
 };
 
@@ -278,7 +397,7 @@ class $modify(FakeLevelInfoLayer, LevelInfoLayer) {
 
         auto winSize = CCDirector::get()->getWinSize();
         auto buttonSprite = ButtonSprite::create(
-            "Mod", 60, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f
+            "Demo Mod", 80, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.6f
         );
         auto button = CCMenuItemSpriteExtra::create(
             buttonSprite, this, menu_selector(FakeLevelInfoLayer::onOpenRating)
@@ -313,6 +432,18 @@ class $modify(FakeLoginMenu, MenuLayer) {
         menu->setPosition({70.f, winSize.height - 25.f});
         this->addChild(menu);
 
+        auto dashboardSprite = ButtonSprite::create(
+            "Dashboard", 90, true, "bigFont.fnt", "GJ_button_02.png", 30.f, 0.6f
+        );
+        auto dashboardButton = CCMenuItemSpriteExtra::create(
+            dashboardSprite, this, menu_selector(FakeLoginMenu::onDashboard)
+        );
+        auto dashboardMenu = CCMenu::create();
+        dashboardMenu->addChild(dashboardButton);
+        dashboardMenu->setID("fake-dashboard-menu"_spr);
+        dashboardMenu->setPosition({70.f, winSize.height - 65.f});
+        this->addChild(dashboardMenu);
+
         if (mod->getSettingValue<bool>("show-beta-watermark")) {
             auto betaLabel = CCLabelBMFont::create(
                 fmt::format("{} {}", mod->getName(), mod->getVersion().toVString()).c_str(),
@@ -331,5 +462,9 @@ class $modify(FakeLoginMenu, MenuLayer) {
 
     void onFakeLogin(CCObject*) {
         FakeLoginPopup::create()->show();
+    }
+
+    void onDashboard(CCObject*) {
+        DashboardPopup::create()->show();
     }
 };
